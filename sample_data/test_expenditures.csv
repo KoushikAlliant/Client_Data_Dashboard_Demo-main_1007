@@ -1,0 +1,7 @@
+date,service,region,mco,members,total_cost
+2024-01-15,Hospital,North,HealthyPlan,1200,340000
+2024-01-15,Pharmacy,North,HealthyPlan,1200,78000
+2024-02-10,Hospital,South,WellCare,950,290000
+2024-02-10,Pharmacy,South,WellCare,950,65000
+2024-03-05,Hospital,East,CareFirst,1100,310000
+2024-03-05,Pharmacy,East,CareFirst,1100,72000 

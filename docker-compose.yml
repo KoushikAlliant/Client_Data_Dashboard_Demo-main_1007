@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./medicaid_analytics.db
+      - ENVIRONMENT=development
+    volumes:
+      - ./backend:/app
+      - medicaid_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    volumes:
+      - ./src:/app/src
+      - ./public:/app/public
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Optional: Production database
+  # postgres:
+  #   image: postgres:15
+  #   environment:
+  #     POSTGRES_DB: medicaid_analytics
+  #     POSTGRES_USER: medicaid_user
+  #     POSTGRES_PASSWORD: secure_password_here
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   ports:
+  #     - "5432:5432"
+
+volumes:
+  medicaid_data:
+  # postgres_data: 

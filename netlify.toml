@@ -1,0 +1,17 @@
+[build]
+  publish = "build"
+  command = "npm run build"
+
+[build.environment]
+  REACT_APP_API_URL = "https://medicaid-backend.railway.app"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[context.production]
+  environment = { REACT_APP_API_URL = "https://medicaid-backend.railway.app" }
+
+[context.deploy-preview]
+  environment = { REACT_APP_API_URL = "https://medicaid-backend.railway.app" } 

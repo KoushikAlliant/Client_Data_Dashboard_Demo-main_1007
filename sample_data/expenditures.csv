@@ -1,0 +1,21 @@
+date,service,region,mco,members,total_cost
+2025-01-15,Hospital,North,HealthyPlan,1200,340000
+2025-01-15,Pharmacy,North,HealthyPlan,1200,78000
+2025-02-10,Hospital,South,WellCare,950,290000
+2025-02-10,Pharmacy,South,WellCare,950,65000
+2025-01-20,Mental Health,East,MediChoice,1100,45000
+2025-01-25,Long-term Care,West,CareMax,850,180000
+2025-02-01,Dental,Central,UnityHealth,1300,35000
+2025-02-05,Vision,North,HealthyPlan,1200,15000
+2025-01-30,Hospital,East,MediChoice,1100,310000
+2025-02-12,Pharmacy,West,CareMax,850,58000
+2025-01-18,Mental Health,Central,UnityHealth,1300,52000
+2025-02-08,Long-term Care,South,WellCare,950,165000
+2025-01-22,Hospital,Central,UnityHealth,1300,395000
+2025-02-15,Dental,East,MediChoice,1100,28000
+2025-01-28,Vision,West,CareMax,850,12000
+2025-02-03,Pharmacy,Central,UnityHealth,1300,82000
+2025-01-12,Hospital,West,CareMax,850,275000
+2025-02-18,Mental Health,North,HealthyPlan,1200,38000
+2025-01-08,Long-term Care,North,HealthyPlan,1200,195000
+2025-02-22,Dental,South,WellCare,950,31000 
