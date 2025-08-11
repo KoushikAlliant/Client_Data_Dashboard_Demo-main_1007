@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { Upload, Select, Button, Card, Alert, Spin, Typography, Divider, Statistic, Row, Col, Space, message } from 'antd';
 import { 
   InboxOutlined, 
@@ -12,11 +12,7 @@ import {
   FileTextOutlined
 } from '@ant-design/icons';
 import { uploadFile } from '../services/api';
-import Plot from 'react-plotly.js';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
-import Papa from 'papaparse';
-import 'jspdf-autotable';
+import Plot from '../lib/PlotlyLazy';
 
 const { Dragger } = Upload;
 const { Title, Text, Paragraph } = Typography;
@@ -218,148 +214,73 @@ const DataUpload = () => {
       patientTotal = Math.min(patientTotal, allowedAmount * 0.4);
       
       // Recalculate government shares after patient responsibility
-      const governmentTotal = allowedAmount - patientTotal;
-      federalShare = governmentTotal * fmapRate;
-      stateShare = governmentTotal * (1 - fmapRate);
+      let adjustedAllowed = allowedAmount - patientTotal;
+      federalShare = adjustedAllowed * fmapRate;
+      stateShare = adjustedAllowed * (1 - fmapRate);
       
-      // Adjust patient components proportionally if needed
-      if (patientTotal > 0) {
-        const ratio = patientTotal / (copay + deductible + coinsurance);
-        copay *= ratio;
-        deductible *= ratio;
-        coinsurance *= ratio;
-      }
-      
-      const payableAmount = federalShare + stateShare;
-      const reimbursedAmount = payableAmount * (0.95 + Math.random() * 0.05); // 95%-100%
-
       data.push({
-        patient_id: `PAT_${String(i + 1).padStart(6, '0')}`,
-        claim_id: `CLM_${String(i + 1).padStart(8, '0')}`,
         date: claimDate.toISOString().split('T')[0],
-        year: claimDate.getFullYear(),
-        month: claimDate.getMonth() + 1,
         service,
         region,
         state,
         mco,
-        members: 1,
-        billed_amount: Math.round(billedAmount * 100) / 100,
-        allowed_amount: Math.round(allowedAmount * 100) / 100,
-        fmap_rate: Math.round(fmapRate * 1000) / 1000,
-        federal_share: Math.round(federalShare * 100) / 100,
-        state_share: Math.round(stateShare * 100) / 100,
-        copay: Math.round(copay * 100) / 100,
-        deductible: Math.round(deductible * 100) / 100,
-        coinsurance: Math.round(coinsurance * 100) / 100,
-        patient_total: Math.round(patientTotal * 100) / 100,
-        payable_amount: Math.round(payableAmount * 100) / 100,
-        reimbursed_amount: Math.round(reimbursedAmount * 100) / 100,
-        total_cost: Math.round(allowedAmount * 100) / 100
+        billed_amount: Number(billedAmount.toFixed(2)),
+        allowed_amount: Number(allowedAmount.toFixed(2)),
+        federal_share: Number(federalShare.toFixed(2)),
+        state_share: Number(stateShare.toFixed(2)),
+        patient_total: Number(patientTotal.toFixed(2)),
+        fmap_rate: Number(fmapRate.toFixed(2))
       });
     }
 
     return data;
   };
 
-  const handleDownloadMockFMAPCsv = () => {
+  const handleDownloadMockFMAPPdf = async () => {
     const data = generateMockFMAPClaims();
-    
-    // Create CSV content with proper headers
-    const headers = [
-      'patient_id', 'claim_id', 'date', 'year', 'month', 'service', 'region', 'state', 'mco', 'members',
-      'billed_amount', 'allowed_amount', 'fmap_rate', 'federal_share', 'state_share', 
-      'copay', 'deductible', 'coinsurance', 'patient_total', 'payable_amount', 'reimbursed_amount', 'total_cost'
-    ];
-    
-    const csvContent = [
-      headers.join(','),
-      ...data.map(row => headers.map(header => row[header]).join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', 'fmap_claims_mock_50_rows.csv');
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    
-    message.success('Downloaded FMAP Claims Mock Data (50 rows) - Ready for upload!');
-  };
-
-  const handleDownloadMockFMAPPdf = () => {
-    const data = generateMockFMAPClaims();
+    const jsPDFModule = await import('jspdf');
+    await import('jspdf-autotable');
+    const jsPDF = jsPDFModule.default || jsPDFModule;
     const doc = new jsPDF();
     
     // Title
     doc.setFontSize(16);
-    doc.text('FMAP Claims Mock Data (50 Rows)', 14, 22);
-    
-    // Subtitle with explanation
-    doc.setFontSize(10);
-    doc.text('Realistic healthcare claims data with government and patient cost sharing', 14, 30);
-    doc.text('Shows: Federal Medical Assistance Percentage (FMAP) distribution patterns', 14, 36);
-    
-    // Prepare table data with better formatting
+    doc.text('Mock FMAP Claim-Level Data (Sample)', 14, 20);
+
+    // Summary
+    doc.setFontSize(11);
+    const totalClaims = data.length;
+    const totalAllowed = data.reduce((sum, r) => sum + r.allowed_amount, 0);
+    const totalFederal = data.reduce((sum, r) => sum + r.federal_share, 0);
+    const totalState = data.reduce((sum, r) => sum + r.state_share, 0);
+
+    doc.text(`Total Claims: ${totalClaims}`, 14, 32);
+    doc.text(`Total Allowed Amount: $${totalAllowed.toFixed(2)}`, 14, 38);
+    doc.text(`Total Federal Share: $${totalFederal.toFixed(2)}`, 14, 44);
+    doc.text(`Total State Share: $${totalState.toFixed(2)}`, 14, 50);
+
+    // Prepare table data
     const tableData = data.map(row => [
-      row.patient_id,
       row.service,
       row.region,
       row.state,
-      `$${row.total_cost.toLocaleString()}`,
-      `$${row.federal_share.toLocaleString()}`,
-      `$${row.state_share.toLocaleString()}`,
-      `$${row.patient_total.toLocaleString()}`,
+      row.mco,
+      `$${row.allowed_amount.toFixed(2)}`,
+      `$${row.federal_share.toFixed(2)}`,
+      `$${row.state_share.toFixed(2)}`,
+      `$${row.patient_total.toFixed(2)}`,
       `${(row.fmap_rate * 100).toFixed(1)}%`
     ]);
 
     // Create table with autoTable
     doc.autoTable({
-      head: [['Patient ID', 'Service', 'Region', 'State', 'Total Cost', 'Federal Share', 'State Share', 'Patient Pays', 'FMAP Rate']],
+      head: [['Service', 'Region', 'State', 'MCO', 'Allowed Amount', 'Federal Share', 'State Share', 'Patient Pays', 'FMAP Rate']],
       body: tableData,
-      startY: 45,
-      styles: { 
-        fontSize: 8,
-        cellPadding: 2
-      },
-      headStyles: { 
-        fillColor: [41, 128, 185],
-        textColor: 255,
-        fontSize: 9
-      },
-      columnStyles: {
-        4: { halign: 'right' }, // Total Cost
-        5: { halign: 'right' }, // Federal Share
-        6: { halign: 'right' }, // State Share
-        7: { halign: 'right' }, // Patient Pays
-        8: { halign: 'right' }  // FMAP Rate
-      }
+      startY: 60,
+      styles: { fontSize: 8 }
     });
 
-    // Add summary statistics at the bottom
-    const totalCost = data.reduce((sum, row) => sum + row.total_cost, 0);
-    const totalFederal = data.reduce((sum, row) => sum + row.federal_share, 0);
-    const totalState = data.reduce((sum, row) => sum + row.state_share, 0);
-    const totalPatient = data.reduce((sum, row) => sum + row.patient_total, 0);
-    
-    const finalY = doc.lastAutoTable.finalY + 10;
-    
-    doc.setFontSize(12);
-    doc.text('Summary Statistics:', 14, finalY);
-    
-    doc.setFontSize(10);
-    doc.text(`Total Healthcare Costs: $${totalCost.toLocaleString()}`, 14, finalY + 8);
-    doc.text(`Federal Government Pays: $${totalFederal.toLocaleString()} (${((totalFederal/totalCost)*100).toFixed(1)}%)`, 14, finalY + 16);
-    doc.text(`State Government Pays: $${totalState.toLocaleString()} (${((totalState/totalCost)*100).toFixed(1)}%)`, 14, finalY + 24);
-    doc.text(`Patients Pay: $${totalPatient.toLocaleString()} (${((totalPatient/totalCost)*100).toFixed(1)}%)`, 14, finalY + 32);
-    doc.text(`Average Cost Per Claim: $${(totalCost/data.length).toLocaleString()}`, 14, finalY + 40);
-
-    // Save the PDF
-    doc.save('fmap_claims_mock_data.pdf');
-    message.success('Downloaded FMAP Claims Mock Data PDF with realistic cost distributions!');
+    doc.save('mock_fmap_claims.pdf');
   };
 
   const handleExportPDF = async () => {
@@ -369,6 +290,10 @@ const DataUpload = () => {
         return;
       }
       const element = reportRef.current;
+      const html2canvasModule = await import('html2canvas');
+      const html2canvas = html2canvasModule.default || html2canvasModule;
+      const jsPDFModule = await import('jspdf');
+      const jsPDF = jsPDFModule.default || jsPDFModule;
       const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
       const imgData = canvas.toDataURL('image/png');
 
@@ -376,105 +301,88 @@ const DataUpload = () => {
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
 
-      const imgWidth = pageWidth - 40; // margins
+      const imgWidth = pageWidth - 80;
       const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
-      let heightLeft = imgHeight;
+      let y = 40;
+      pdf.setFontSize(16);
+      pdf.text('Data Analysis Report', 40, y);
+      y += 20;
 
-      pdf.text('Medicaid Analytics - Upload Analysis', 20, 20);
-      pdf.addImage(imgData, 'PNG', 20, 40, imgWidth, imgHeight, undefined, 'FAST');
-      heightLeft -= (pageHeight - 40);
-
-      while (heightLeft > 0) {
-        pdf.addPage();
-        const y = heightLeft - imgHeight + 40;
-        pdf.addImage(imgData, 'PNG', 20, y, imgWidth, imgHeight, undefined, 'FAST');
-        heightLeft -= pageHeight;
+      if (imgHeight < pageHeight - 100) {
+        pdf.addImage(imgData, 'PNG', 40, y, imgWidth, imgHeight);
+      } else {
+        // Multi-page rendering
+        let position = y;
+        let heightLeft = imgHeight;
+        while (heightLeft > 0) {
+          pdf.addImage(imgData, 'PNG', 40, position, imgWidth, imgHeight);
+          heightLeft -= (pageHeight - 80);
+          if (heightLeft > 0) {
+            pdf.addPage();
+            position = 40 - (imgHeight - heightLeft);
+          }
+        }
       }
 
-      const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      pdf.save(`medicaid-analysis-${ts}.pdf`);
-    } catch (e) {
-      console.error('PDF export failed:', e);
+      pdf.save('analysis_report.pdf');
+    } catch (err) {
+      console.error('PDF export failed:', err);
       message.error('Failed to export PDF');
     }
   };
 
-  const handleExportGuidePDF = () => {
+  const handleExportGuidePDF = async () => {
     try {
+      const jsPDFModule = await import('jspdf');
+      const jsPDF = jsPDFModule.default || jsPDFModule;
       const pdf = new jsPDF('p', 'pt', 'a4');
       let y = 40;
       const left = 40;
       const addLine = (text, opts = {}) => { pdf.text(text, left, y, opts); y += 18; };
-      const addHeading = (text) => { pdf.setFontSize(16); addLine(text); pdf.setFontSize(12); y += 6; };
 
-      addHeading('Medicaid Data Upload - Quality & Schema Guide');
-      addLine('Use this checklist to ensure accurate AI analysis and chart generation.'); y += 6;
-      addHeading('Required Columns (Expenditures)');
-      [
-        'date: ISO date (YYYY-MM-DD)',
-        'service: e.g., Hospital, Pharmacy, Outpatient, Mental Health, Dental, Vision',
-        'region: e.g., North, South, East, West, Central',
-        'mco: MCO name (e.g., HealthyPlan, WellCare)',
-        'members: integer (>= 0)',
-        'total_cost: number (>= 0)'
-      ].forEach(t => addLine(`• ${t}`)); y += 6;
+      pdf.setFontSize(16);
+      addLine('Data Upload Guide');
+      pdf.setFontSize(12);
+      y += 10;
 
-      addHeading('Data Quality Checklist');
-      [
-        'No empty rows; no NaN/Infinity values',
-        'Dates valid and within expected range',
-        'Numeric columns are numbers; no currency symbols or commas',
-        'Members are integers; total_cost is numeric',
-        'Consistent service and region names (avoid typos)',
-        'At least 3 months of data for trend analysis',
-        'Include FMAP rates (year,fmap_rate) for reimbursement insights',
-      ].forEach(t => addLine(`• ${t}`)); y += 6;
+      addLine('Supported data types: expenditures, fmap_rates, mco_info');
+      addLine('1. Prepare CSV files with headers.');
+      addLine('2. Drag-and-drop or select files to upload.');
+      addLine('3. Review the analysis summary and visualizations.');
 
-      addHeading('Sample CSV (Expenditures)');
-      [
-        'date,service,region,mco,members,total_cost',
-        '2024-01-15,Hospital,North,HealthyPlan,1200,340000',
-        '2024-01-15,Pharmacy,North,HealthyPlan,1200,78000'
-      ].forEach(t => addLine(t)); y += 6;
-
-      addHeading('Tips for Better Analysis');
-      [
-        'Provide continuous monthly data to improve growth metrics',
-        'Separate one-time anomalies or outliers into notes',
-        'Ensure FMAP rates cover the years present in expenditures',
-        'Group rarely-used service names into standard categories'
-      ].forEach(t => addLine(`• ${t}`));
-
-      const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      pdf.save(`data-quality-guide-${ts}.pdf`);
-    } catch (e) {
-      console.error('Guide PDF generation failed:', e);
-      message.error('Failed to create guide PDF');
+      y += 10;
+      pdf.save('upload_guide.pdf');
+    } catch (err) {
+      console.error('Guide PDF export failed:', err);
+      message.error('Failed to export guide');
     }
   };
 
-  const handleDownloadMockDataPDF = () => {
+  const handleDownloadMockDataPDF = async () => {
     try {
+      const jsPDFModule = await import('jspdf');
+      await import('jspdf-autotable');
+      const jsPDF = jsPDFModule.default || jsPDFModule;
       const doc = new jsPDF('p', 'pt', 'a4');
       const pageWidth = doc.internal.pageSize.getWidth();
       let y = 40;
 
-      const addHeading = (text) => { doc.setFontSize(16); doc.text(text, 40, y); y += 10; doc.setFontSize(12); };
-      const addSubtitle = (text) => { doc.setFontSize(12); y += 18; doc.text(text, 40, y); };
-
-      addHeading('Mock Data for Upload');
-      y += 18;
-      doc.setFontSize(11);
-      doc.text('Use these tables as a template for your CSV/Excel uploads.', 40, y);
-      y += 12;
+      const addHeading = (text) => {
+        doc.setFontSize(14);
+        doc.text(text, 40, y);
+        y += 20;
+      };
 
       const datasets = [
-        { title: 'Expenditures (sample_expenditures.csv)', csv: SAMPLE_DATA.expenditures },
-        { title: 'FMAP Rates (sample_fmap_rates.csv)', csv: SAMPLE_DATA.fmap_rates },
-        { title: 'MCO Info (sample_mco_info.csv)', csv: SAMPLE_DATA.mco_info }
+        { title: 'Expenditures (Sample)', csv: SAMPLE_DATA.expenditures },
+        { title: 'FMAP Rates (Sample)', csv: SAMPLE_DATA.fmap_rates },
+        { title: 'MCO Info (Sample)', csv: SAMPLE_DATA.mco_info }
       ];
 
+      const PapaModule = await import('papaparse');
+      const Papa = PapaModule.default || PapaModule;
+      
       datasets.forEach((ds, idx) => {
         const parsed = Papa.parse(ds.csv.trim(), { header: true });
         const fields = parsed.meta.fields || [];
@@ -491,28 +399,34 @@ const DataUpload = () => {
           startY: y,
           head: [fields],
           body: rows.map(r => fields.map(f => String(r[f] ?? ''))),
-          styles: { fontSize: 10, cellPadding: 4 },
-          headStyles: { fillColor: [24, 144, 255] },
-          margin: { left: 40, right: 40 }
+          styles: { fontSize: 9 }
         });
-        y = doc.lastAutoTable.finalY + 10;
 
-        addSubtitle('Notes:');
-        y += 10;
-        const notes = idx === 0
-          ? ['Required columns: date, service, region, mco, members, total_cost', 'Dates in YYYY-MM-DD, numeric fields without commas']
-          : idx === 1
-            ? ['Required columns: year, fmap_rate', 'Rates as decimals (e.g., 0.64)']
-            : ['Required columns: name, region, members', 'Members as integers'];
-        notes.forEach(n => { doc.text(`• ${n}`, 40, y); y += 14; });
+        y = doc.previousAutoTable.finalY + 20;
       });
 
-      const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      doc.save(`mock-data-upload-${ts}.pdf`);
-    } catch (e) {
-      console.error('Mock data PDF error:', e);
-      message.error('Failed to create mock data PDF');
+      doc.save('mock_datasets.pdf');
+    } catch (err) {
+      console.error('Mock data PDF export failed:', err);
+      message.error('Failed to generate sample PDF');
     }
+  };
+
+  const handleDownloadMockFMAPCsv = async () => {
+    const data = generateMockFMAPClaims();
+    const PapaModule = await import('papaparse');
+    const Papa = PapaModule.default || PapaModule;
+    const csv = Papa.unparse(data);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'fmap_claims_mock_50_rows.csv');
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    message.success('Downloaded FMAP Claims Mock Data (50 rows) - Ready for upload!');
   };
 
   const renderSampleDataSection = () => {
@@ -1081,110 +995,112 @@ const DataUpload = () => {
   };
 
   return (
-    <div style={{ padding: 24 }} key={key}>
-      <Title level={2}>
-        <BarChartOutlined /> Data Upload & Analysis
-      </Title>
-      <Paragraph>
-        Upload Medicaid expenditure data for AI-powered analysis and insights.
-        Supported formats: CSV, Excel (.xlsx, .xls)
-      </Paragraph>
+    <Suspense fallback={<div style={{ textAlign: 'center', padding: 40 }}><Spin /></div>}>
+      <div style={{ padding: 24 }} key={key}>
+        <Title level={2}>
+          <BarChartOutlined /> Data Upload & Analysis
+        </Title>
+        <Paragraph>
+          Upload Medicaid expenditure data for AI-powered analysis and insights.
+          Supported formats: CSV, Excel (.xlsx, .xls)
+        </Paragraph>
 
-      <div style={{ marginBottom: 16 }}>
-        <Select
-          value={dataType}
-          onChange={setDataType}
-          style={{ width: 200 }}
-          options={[
-            { value: 'expenditures', label: 'Expenditure Data' },
-            { value: 'fmap_rates', label: 'FMAP Rates' },
-            { value: 'mco_info', label: 'MCO Information' }
-          ]}
-        />
-      </div>
+        <div style={{ marginBottom: 16 }}>
+          <Select
+            value={dataType}
+            onChange={setDataType}
+            style={{ width: 200 }}
+            options={[
+              { value: 'expenditures', label: 'Expenditure Data' },
+              { value: 'fmap_rates', label: 'FMAP Rates' },
+              { value: 'mco_info', label: 'MCO Information' }
+            ]}
+          />
+        </div>
 
-      {renderSampleDataSection()}
+        {renderSampleDataSection()}
 
-      <Dragger
-        name="file"
-        multiple={false}
-        beforeUpload={handleFileSelect}
-        onRemove={handleRemoveFile}
-        accept=".csv,.xlsx,.xls"
-        fileList={selectedFile ? [{
-          uid: selectedFile.uid || '-1',
-          name: selectedFile.name,
-          status: 'done',
-          size: selectedFile.size,
-          type: selectedFile.type
-        }] : []}
-        className="upload-area"
-      >
-        <p className="ant-upload-drag-icon">
-          <InboxOutlined />
-        </p>
-        <p className="ant-upload-text">Click or drag file to this area to upload</p>
-        <p className="ant-upload-hint">
-          Support for CSV and Excel files. Strict validation of data format will be applied.
-        </p>
-      </Dragger>
-
-      <div style={{ marginTop: 16, textAlign: 'center' }}>
-        <Button
-          type="primary"
-          onClick={handleUpload}
-          loading={uploading}
-          disabled={!selectedFile}
-          size="large"
+        <Dragger
+          name="file"
+          multiple={false}
+          beforeUpload={handleFileSelect}
+          onRemove={handleRemoveFile}
+          accept=".csv,.xlsx,.xls"
+          fileList={selectedFile ? [{
+            uid: selectedFile.uid || '-1',
+            name: selectedFile.name,
+            status: 'done',
+            size: selectedFile.size,
+            type: selectedFile.type
+          }] : []}
+          className="upload-area"
         >
-          Upload & Analyze
-        </Button>
+          <p className="ant-upload-drag-icon">
+            <InboxOutlined />
+          </p>
+          <p className="ant-upload-text">Click or drag file to this area to upload</p>
+          <p className="ant-upload-hint">
+            Support for CSV and Excel files. Strict validation of data format will be applied.
+          </p>
+        </Dragger>
+
+        <div style={{ marginTop: 16, textAlign: 'center' }}>
+          <Button
+            type="primary"
+            onClick={handleUpload}
+            loading={uploading}
+            disabled={!selectedFile}
+            size="large"
+          >
+            Upload & Analyze
+          </Button>
+        </div>
+
+        {error && (
+          <Alert
+            message="Error"
+            description={error}
+            type="error"
+            showIcon
+            style={{ marginTop: 16 }}
+          />
+        )}
+
+        {uploading && (
+          <div style={{ marginTop: 24, textAlign: 'center' }}>
+            <Spin size="large" />
+            <p>Analyzing your data with AI...</p>
+          </div>
+        )}
+
+        {uploadResult && (
+          <Alert
+            message="Upload Successful"
+            description={`File "${uploadResult.filename}" processed successfully. ${uploadResult.rows} records analyzed.`}
+            type="success"
+            showIcon
+            style={{ marginTop: 16 }}
+          />
+        )}
+
+        {analysis && (
+          <div>
+            <div style={{ marginTop: 16, textAlign: 'right' }}>
+              <Space>
+                <Button onClick={handleExportGuidePDF}>Download Data Quality Guide (PDF)</Button>
+                <Button type="primary" onClick={handleExportPDF}>Export Analysis as PDF</Button>
+              </Space>
+            </div>
+            <div ref={reportRef} id="analysis-report">
+              {renderAnalysisSummary()}
+              {renderKeyMetrics()}
+              {renderInsights()}
+              {renderVisualizations()}
+            </div>
+          </div>
+        )}
       </div>
-
-      {error && (
-        <Alert
-          message="Error"
-          description={error}
-          type="error"
-          showIcon
-          style={{ marginTop: 16 }}
-        />
-      )}
-
-      {uploading && (
-        <div style={{ marginTop: 24, textAlign: 'center' }}>
-          <Spin size="large" />
-          <p>Analyzing your data with AI...</p>
-        </div>
-      )}
-
-      {uploadResult && (
-        <Alert
-          message="Upload Successful"
-          description={`File "${uploadResult.filename}" processed successfully. ${uploadResult.rows} records analyzed.`}
-          type="success"
-          showIcon
-          style={{ marginTop: 16 }}
-        />
-      )}
-
-      {analysis && (
-        <div>
-          <div style={{ marginTop: 16, textAlign: 'right' }}>
-            <Space>
-              <Button onClick={handleExportGuidePDF}>Download Data Quality Guide (PDF)</Button>
-              <Button type="primary" onClick={handleExportPDF}>Export Analysis as PDF</Button>
-            </Space>
-          </div>
-          <div ref={reportRef} id="analysis-report">
-            {renderAnalysisSummary()}
-            {renderKeyMetrics()}
-            {renderInsights()}
-            {renderVisualizations()}
-          </div>
-        </div>
-      )}
-    </div>
+    </Suspense>
   );
 };
 

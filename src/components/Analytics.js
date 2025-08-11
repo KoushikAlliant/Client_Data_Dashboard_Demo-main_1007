@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { Card, Row, Col, Select, DatePicker, Button, Spin, Alert, Typography } from 'antd';
 import { BarChartOutlined, LineChartOutlined, PieChartOutlined } from '@ant-design/icons';
-import Plot from 'react-plotly.js';
+import Plot from '../lib/PlotlyLazy';
 import { 
   fetchAnalytics, 
   fetchMCOPerformance, 
@@ -62,7 +62,7 @@ const Analytics = () => {
     return (
       <Row gutter={[16, 16]}>
         <Col span={12}>
-          <Card title={<><BarChartOutlined /> Service Breakdown</>}>
+          <Card title={<><BarChartOutlined /> Service Breakdown</> }>
             <Plot
               data={[{
                 type: 'bar',
@@ -80,7 +80,7 @@ const Analytics = () => {
           </Card>
         </Col>
         <Col span={12}>
-          <Card title={<><PieChartOutlined /> Regional Distribution</>}>
+          <Card title={<><PieChartOutlined /> Regional Distribution</> }>
             <Plot
               data={[{
                 type: 'pie',
@@ -147,79 +147,81 @@ const Analytics = () => {
   };
 
   return (
-    <div style={{ padding: 24 }}>
-      <Title level={2}><BarChartOutlined /> Analytics Dashboard</Title>
-      <Paragraph>
-        Analyze Medicaid expenditure patterns, MCO performance, and cost trends.
-      </Paragraph>
+    <Suspense fallback={<div style={{ textAlign: 'center', padding: 40 }}><Spin /></div>}>
+      <div style={{ padding: 24 }}>
+        <Title level={2}><BarChartOutlined /> Analytics Dashboard</Title>
+        <Paragraph>
+          Analyze Medicaid expenditure patterns, MCO performance, and cost trends.
+        </Paragraph>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Row gutter={16} align="middle">
-          <Col>
-            <RangePicker
-              onChange={setDateRange}
-              style={{ marginRight: 16 }}
-            />
-          </Col>
-          <Col>
-            <Select
-              value={selectedRegion}
-              onChange={setSelectedRegion}
-              style={{ width: 120, marginRight: 16 }}
-              options={[
-                { value: 'all', label: 'All Regions' },
-                { value: 'North', label: 'North' },
-                { value: 'South', label: 'South' },
-                { value: 'East', label: 'East' },
-                { value: 'West', label: 'West' }
-              ]}
-            />
-          </Col>
-          <Col>
-            <Select
-              value={selectedService}
-              onChange={setSelectedService}
-              style={{ width: 150, marginRight: 16 }}
-              options={[
-                { value: 'all', label: 'All Services' },
-                { value: 'Hospital', label: 'Hospital' },
-                { value: 'Pharmacy', label: 'Pharmacy' },
-                { value: 'Outpatient', label: 'Outpatient' },
-                { value: 'Emergency', label: 'Emergency' }
-              ]}
-            />
-          </Col>
-          <Col>
-            <Button type="primary" onClick={loadAnalytics}>
-              Refresh
-            </Button>
-          </Col>
-        </Row>
-      </Card>
+        <Card style={{ marginBottom: 16 }}>
+          <Row gutter={16} align="middle">
+            <Col>
+              <RangePicker
+                onChange={setDateRange}
+                style={{ marginRight: 16 }}
+              />
+            </Col>
+            <Col>
+              <Select
+                value={selectedRegion}
+                onChange={setSelectedRegion}
+                style={{ width: 120, marginRight: 16 }}
+                options={[
+                  { value: 'all', label: 'All Regions' },
+                  { value: 'North', label: 'North' },
+                  { value: 'South', label: 'South' },
+                  { value: 'East', label: 'East' },
+                  { value: 'West', label: 'West' }
+                ]}
+              />
+            </Col>
+            <Col>
+              <Select
+                value={selectedService}
+                onChange={setSelectedService}
+                style={{ width: 150, marginRight: 16 }}
+                options={[
+                  { value: 'all', label: 'All Services' },
+                  { value: 'Hospital', label: 'Hospital' },
+                  { value: 'Pharmacy', label: 'Pharmacy' },
+                  { value: 'Outpatient', label: 'Outpatient' },
+                  { value: 'Emergency', label: 'Emergency' }
+                ]}
+              />
+            </Col>
+            <Col>
+              <Button type="primary" onClick={loadAnalytics}>
+                Refresh
+              </Button>
+            </Col>
+          </Row>
+        </Card>
 
-      {error && (
-        <Alert
-          message="Error"
-          description={error}
-          type="error"
-          showIcon
-          style={{ marginBottom: 16 }}
-        />
-      )}
+        {error && (
+          <Alert
+            message="Error"
+            description={error}
+            type="error"
+            showIcon
+            style={{ marginBottom: 16 }}
+          />
+        )}
 
-      {loading ? (
-        <div style={{ textAlign: 'center', padding: '50px 0' }}>
-          <Spin size="large" />
-          <p>Loading analytics data...</p>
-        </div>
-      ) : (
-        <>
-          {renderExpenditureCharts()}
-          {renderMCOPerformance()}
-          {renderCostTrends()}
-        </>
-      )}
-    </div>
+        {loading ? (
+          <div style={{ textAlign: 'center', padding: '50px 0' }}>
+            <Spin size="large" />
+            <p>Loading analytics data...</p>
+          </div>
+        ) : (
+          <>
+            {renderExpenditureCharts()}
+            {renderMCOPerformance()}
+            {renderCostTrends()}
+          </>
+        )}
+      </div>
+    </Suspense>
   );
 };
 
