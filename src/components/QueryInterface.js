@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { Card, Input, Button, Alert, Spin, Typography, Row, Col, Tag } from 'antd';
 import { SendOutlined, QuestionCircleOutlined, BulbOutlined } from '@ant-design/icons';
-import Plot from 'react-plotly.js';
+import Plot from '../lib/PlotlyLazy';
 import { submitNaturalQuery } from '../services/api';
 
 const { TextArea } = Input;
@@ -293,83 +293,79 @@ const QueryInterface = () => {
   };
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      <div style={{ marginBottom: '2rem' }}>
-        <Title level={2}>
-          <QuestionCircleOutlined style={{ marginRight: '0.5rem' }} />
-          AI Query Interface
-        </Title>
-        <Paragraph>
-          Ask questions about your Medicaid data in natural language. The AI will analyze your query and provide relevant insights and visualizations.
-        </Paragraph>
-      </div>
+    <Suspense fallback={<div style={{ textAlign: 'center', padding: 40 }}><Spin /></div>}>
+      <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+        <div style={{ marginBottom: '2rem' }}>
+          <Title level={2}>
+            <QuestionCircleOutlined style={{ marginRight: '0.5rem' }} />
+            AI Query Interface
+          </Title>
+          <Paragraph>
+            Ask questions about your Medicaid data in natural language. The AI will analyze your query and provide relevant insights and visualizations.
+          </Paragraph>
+        </div>
 
-      <Card title="Demo Scenarios" className="demo-scenarios" style={{ marginBottom: '2rem' }}>
-        <Paragraph style={{ marginBottom: '1rem' }}>
-          <BulbOutlined style={{ marginRight: '0.5rem' }} />
-          Try these sample queries to see the AI in action:
-        </Paragraph>
-        <Row gutter={[8, 8]}>
-          {demoQueries.map((demoQuery, index) => (
-            <Col key={index}>
-              <Button
-                size="small"
-                onClick={() => handleDemoQuery(demoQuery)}
-                className="demo-button"
-              >
-                {demoQuery}
-              </Button>
-            </Col>
-          ))}
-        </Row>
-      </Card>
-
-      <Card title="Ask a Question" className="query-section">
-        <TextArea
-          rows={4}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Ask a question about your Medicaid data... 
-
-Examples:
-• Show me FMAP trends for Q1 2025
-• Which MCO had the highest cost per member last year?
-• Forecast next quarter's Medicaid expenditures
-• What are the total expenditures by service category?"
-          style={{ marginBottom: '1rem' }}
-        />
-        
-        <Button
-          type="primary"
-          icon={<SendOutlined />}
-          onClick={handleSubmit}
-          loading={loading}
-          disabled={!query.trim()}
-          size="large"
-        >
-          Submit Query
-        </Button>
-      </Card>
-
-      {error && (
-        <Alert
-          message="Query Error"
-          description={error}
-          type="error"
-          showIcon
-          style={{ marginTop: '1rem' }}
-        />
-      )}
-
-      {loading && (
-        <Card style={{ marginTop: '1rem', textAlign: 'center' }}>
-          <Spin size="large" />
-          <div style={{ marginTop: '1rem' }}>Processing your query...</div>
+        <Card title="Demo Scenarios" className="demo-scenarios" style={{ marginBottom: '2rem' }}>
+          <Paragraph style={{ marginBottom: '1rem' }}>
+            <BulbOutlined style={{ marginRight: '0.5rem' }} />
+            Try these sample queries to see the AI in action:
+          </Paragraph>
+          <Row gutter={[8, 8]}>
+            {demoQueries.map((demoQuery, index) => (
+              <Col key={index}>
+                <Button
+                  size="small"
+                  onClick={() => handleDemoQuery(demoQuery)}
+                  className="demo-button"
+                >
+                  {demoQuery}
+                </Button>
+              </Col>
+            ))}
+          </Row>
         </Card>
-      )}
 
-      {renderResult()}
-    </div>
+        <Card title="Ask a Question" className="query-section">
+          <TextArea
+            rows={4}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={"Ask a question about your Medicaid data... \n\nExamples:\n• Show me FMAP trends for Q1 2025\n• Which MCO had the highest cost per member last year?\n• Forecast next quarter's Medicaid expenditures\n• What are the total expenditures by service category?"}
+            style={{ marginBottom: '1rem' }}
+          />
+          
+          <Button
+            type="primary"
+            icon={<SendOutlined />}
+            onClick={handleSubmit}
+            loading={loading}
+            disabled={!query.trim()}
+            size="large"
+          >
+            Submit Query
+          </Button>
+        </Card>
+
+        {error && (
+          <Alert
+            message="Query Error"
+            description={error}
+            type="error"
+            showIcon
+            style={{ marginTop: '1rem' }}
+          />
+        )}
+
+        {loading && (
+          <Card style={{ marginTop: '1rem', textAlign: 'center' }}>
+            <Spin size="large" />
+            <div style={{ marginTop: '1rem' }}>Processing your query...</div>
+          </Card>
+        )}
+
+        {renderResult()}
+      </div>
+    </Suspense>
   );
 };
 

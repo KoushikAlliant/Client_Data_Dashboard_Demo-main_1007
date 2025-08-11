@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { Layout, Menu, Typography, Alert } from 'antd';
 import {
   DashboardOutlined,
@@ -10,11 +10,11 @@ import {
   CopyrightOutlined
 } from '@ant-design/icons';
 
-import Dashboard from './components/Dashboard';
-import DataUpload from './components/DataUpload';
-import Reports from './components/Reports';
-import QueryInterface from './components/QueryInterface';
-import Analytics from './components/Analytics';
+const Dashboard = React.lazy(() => import('./components/Dashboard'));
+const DataUpload = React.lazy(() => import('./components/DataUpload'));
+const Reports = React.lazy(() => import('./components/Reports'));
+const QueryInterface = React.lazy(() => import('./components/QueryInterface'));
+const Analytics = React.lazy(() => import('./components/Analytics'));
 
 const { Header, Sider, Content, Footer } = Layout;
 const { Title } = Typography;
@@ -194,7 +194,9 @@ function App() {
             style={{ marginBottom: '2rem' }}
           />
           
-          {renderContent()}
+          <Suspense fallback={<div style={{ textAlign: 'center', padding: '40px 0' }}>Loading...</div>}>
+            {renderContent()}
+          </Suspense>
         </Content>
       </Layout>
 
