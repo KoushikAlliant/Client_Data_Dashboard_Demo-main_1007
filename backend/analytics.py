@@ -353,7 +353,7 @@ class MedicaidAnalytics:
                 }
 
             # Calculate monthly trends
-            monthly = df.set_index('date').resample('M')['total_cost'].sum()
+            monthly = df.set_index('date').resample('ME')['total_cost'].sum()
             
             return {
                 "dates": monthly.index.strftime('%Y-%m').tolist(),

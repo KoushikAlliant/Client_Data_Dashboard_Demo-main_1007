@@ -1,0 +1,19 @@
+{
+  "name": "Medicaid Analytics Dashboard",
+  "user": "ubuntu",
+  "install": "bash .cursor/install.sh",
+  "terminals": [
+    {
+      "name": "backend",
+      "command": "cd backend && ../.venv/bin/python main.py"
+    },
+    {
+      "name": "frontend",
+      "command": "BROWSER=none CI=false DANGEROUSLY_DISABLE_HOST_CHECK=true PORT=3000 npm start"
+    }
+  ],
+  "ports": [
+    { "name": "frontend", "port": 3000 },
+    { "name": "backend", "port": 8000 }
+  ]
+}

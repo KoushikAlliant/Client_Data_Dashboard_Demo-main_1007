@@ -162,7 +162,7 @@ async def analyze_upload(
             try:
                 if 'date' in safe_df.columns:
                     monthly = (safe_df.assign(date=pd.to_datetime(safe_df['date'], errors='coerce'))
-                               .dropna(subset=['date']).set_index('date').resample('M')['total_cost'].sum())
+                               .dropna(subset=['date']).set_index('date').resample('ME')['total_cost'].sum())
                     if len(monthly) >= 2:
                         prev = monthly.iloc[-2] if monthly.iloc[-2] != 0 else 1
                         pct = ((monthly.iloc[-1] - monthly.iloc[-2]) / prev) * 100
@@ -336,6 +336,7 @@ async def natural_language_query(
         
         # Log query for audit
         create_audit_log(
+            db=db,
             action="NL_QUERY",
             details=f"Query: {query['question']}",
             user_id="demo_user"
@@ -383,6 +384,7 @@ async def generate_cms_report(
         result = analytics.generate_cms_report(year=year, quarter=quarter)
         
         create_audit_log(
+            db=db,
             action="CMS_REPORT_GENERATED",
             details=f"Year: {year}, Quarter: {quarter}",
             user_id="demo_user"
