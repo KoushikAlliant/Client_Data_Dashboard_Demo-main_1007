@@ -12,7 +12,8 @@ from typing import List, Dict, Any, Optional
 import uvicorn
 import sqlite3
 import contextlib
-from fastapi.responses import JSONResponse
+import uuid
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from database import get_db, init_db
 from models import *
@@ -162,7 +163,7 @@ async def analyze_upload(
             try:
                 if 'date' in safe_df.columns:
                     monthly = (safe_df.assign(date=pd.to_datetime(safe_df['date'], errors='coerce'))
-                               .dropna(subset=['date']).set_index('date').resample('M')['total_cost'].sum())
+                               .dropna(subset=['date']).set_index('date').resample('ME')['total_cost'].sum())
                     if len(monthly) >= 2:
                         prev = monthly.iloc[-2] if monthly.iloc[-2] != 0 else 1
                         pct = ((monthly.iloc[-1] - monthly.iloc[-2]) / prev) * 100
@@ -336,6 +337,7 @@ async def natural_language_query(
         
         # Log query for audit
         create_audit_log(
+            db=db,
             action="NL_QUERY",
             details=f"Query: {query['question']}",
             user_id="demo_user"
@@ -383,6 +385,7 @@ async def generate_cms_report(
         result = analytics.generate_cms_report(year=year, quarter=quarter)
         
         create_audit_log(
+            db=db,
             action="CMS_REPORT_GENERATED",
             details=f"Year: {year}, Quarter: {quarter}",
             user_id="demo_user"
@@ -392,6 +395,109 @@ async def generate_cms_report(
     except Exception as e:
         logger.error(f"CMS report generation error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+# In-memory store of generated reports keyed by report_id (demo use only).
+GENERATED_REPORTS: Dict[str, Dict[str, Any]] = {}
+
+
+def _year_from_date(date_str: Optional[str]) -> Optional[int]:
+    if not date_str:
+        return None
+    with contextlib.suppress(Exception):
+        return int(str(date_str)[:4])
+    return None
+
+
+@app.post("/api/reports/generate")
+async def generate_report(request: Dict[str, Any], db: Session = Depends(get_db)):
+    """Generate a report for the frontend Reports page.
+
+    Accepts {report_type, parameters:{start_date, end_date, regions, format}},
+    builds the underlying CMS report, and returns a report_id plus the echoed
+    parameters so the result can later be downloaded.
+    """
+    try:
+        report_type = request.get("report_type", "cms_quarterly")
+        parameters = request.get("parameters", {}) or {}
+
+        analytics = MedicaidAnalytics(db)
+        year = _year_from_date(parameters.get("start_date"))
+        report = analytics.generate_cms_report(year=year)
+
+        report_id = uuid.uuid4().hex
+        stored_parameters = {
+            "report_type": report_type,
+            "start_date": parameters.get("start_date"),
+            "end_date": parameters.get("end_date"),
+            "regions": parameters.get("regions", []),
+            "format": parameters.get("format", "pdf"),
+        }
+        GENERATED_REPORTS[report_id] = {
+            "report_id": report_id,
+            "parameters": stored_parameters,
+            "report": report,
+        }
+
+        create_audit_log(
+            db=db,
+            action="REPORT_GENERATED",
+            resource=report_type,
+            details=json.dumps(stored_parameters),
+            user_id="demo_user",
+        )
+
+        return {
+            "report_id": report_id,
+            "parameters": stored_parameters,
+            "report": report,
+        }
+    except Exception as e:
+        logger.error(f"Report generation error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/reports/download/{report_id}")
+async def download_report(report_id: str):
+    """Download a previously generated report in the requested format."""
+    stored = GENERATED_REPORTS.get(report_id)
+    if not stored:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    report = stored.get("report", {})
+    fmt = (stored.get("parameters", {}).get("format") or "csv").lower()
+
+    service_rows = report.get("service_breakdown", []) or []
+    summary = report.get("executive_summary", {}) or {}
+
+    if fmt == "xlsx":
+        buffer = io.BytesIO()
+        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+            pd.DataFrame([summary]).to_excel(writer, sheet_name="Summary", index=False)
+            pd.DataFrame(service_rows).to_excel(writer, sheet_name="Services", index=False)
+        buffer.seek(0)
+        return StreamingResponse(
+            buffer,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="report_{report_id}.xlsx"'},
+        )
+
+    if fmt == "csv":
+        buffer = io.StringIO()
+        pd.DataFrame(service_rows).to_csv(buffer, index=False)
+        return StreamingResponse(
+            iter([buffer.getvalue()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="report_{report_id}.csv"'},
+        )
+
+    # Default (including pdf request): return the full report as JSON bytes.
+    payload = json.dumps(stored, indent=2, default=str).encode("utf-8")
+    return StreamingResponse(
+        io.BytesIO(payload),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="report_{report_id}.{fmt}"'},
+    )
+
 
 @app.post("/api/forecast")
 async def generate_forecast(

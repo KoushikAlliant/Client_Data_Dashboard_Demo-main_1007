@@ -10,8 +10,12 @@ import contextlib
 
 load_dotenv()
 
-# Initialize OpenAI client
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+# Initialize OpenAI client. Construction is guarded so the app can run in its
+# local-analysis fallback mode when no OPENAI_API_KEY is configured.
+try:
+    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY")) if os.getenv("OPENAI_API_KEY") else None
+except Exception:
+    client = None
 
 class LLMDataAnalyzer:
     def __init__(self):
@@ -63,7 +67,7 @@ Provide specific, actionable insights with supporting data."""
         trends = {}
         
         # Monthly trends
-        monthly = df.set_index('date').resample('M')['total_cost'].sum()
+        monthly = df.set_index('date').resample('ME')['total_cost'].sum()
         if len(monthly) > 1 and monthly.iloc[0] != 0:
             growth = float((monthly.iloc[-1] - monthly.iloc[0]) / monthly.iloc[0])
             trends['monthly_growth'] = growth if pd.notna(growth) and np.isfinite(growth) else 0.0
@@ -89,6 +93,16 @@ Provide specific, actionable insights with supporting data."""
         return trends
 
     def analyze_upload(self, df: pd.DataFrame) -> Dict[str, Any]:
+        """
+        Analyze uploaded data using LLM and return insights.
+        Raises when no LLM client is configured so callers can fall back
+        to local analysis.
+        """
+        if client is None:
+            raise RuntimeError("LLM client not configured (missing OPENAI_API_KEY)")
+        return self._analyze_upload_with_llm(df)
+
+    def _analyze_upload_with_llm(self, df: pd.DataFrame) -> Dict[str, Any]:
         """
         Analyze uploaded data using LLM and return insights.
         """
@@ -634,7 +648,7 @@ Important: Make sure performance_analysis is a single string, not an object or l
 
         # 7. Cost Growth Analysis
         if has_cols(['date', 'total_cost']):
-            monthly_growth = df.set_index('date').resample('M')['total_cost'].sum().pct_change() * 100
+            monthly_growth = df.set_index('date').resample('ME')['total_cost'].sum().pct_change() * 100
             monthly_growth = monthly_growth.fillna(0)
             visualizations.append({
                 "type": "bar",

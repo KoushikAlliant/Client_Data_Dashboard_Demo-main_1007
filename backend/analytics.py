@@ -217,12 +217,18 @@ class MedicaidAnalytics:
             mco_breakdown['cost_per_member'] = mco_breakdown['total_cost'] / mco_breakdown['members']
             mco_breakdown = mco_breakdown.to_dict('records')
 
+            total_cost = float(df['total_cost'].sum())
+            members_sum = float(df['members'].sum())
+            avg_cost_per_member = (total_cost / members_sum) if members_sum > 0 else 0.0
+
             return {
                 "service_breakdown": service_breakdown,
                 "regional_breakdown": regional_breakdown,
                 "mco_breakdown": mco_breakdown,
-                "total_cost": float(df['total_cost'].sum()),
+                "total_cost": total_cost,
+                "total_expenditure": total_cost,
                 "total_members": int(df['members'].mean()),
+                "avg_cost_per_member": avg_cost_per_member,
                 "date_range": {
                     "start": df['date'].min().isoformat(),
                     "end": df['date'].max().isoformat()
@@ -353,7 +359,7 @@ class MedicaidAnalytics:
                 }
 
             # Calculate monthly trends
-            monthly = df.set_index('date').resample('M')['total_cost'].sum()
+            monthly = df.set_index('date').resample('ME')['total_cost'].sum()
             
             return {
                 "dates": monthly.index.strftime('%Y-%m').tolist(),
